@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>40/40 · Grano 40/40 y Sed Point</title>
+<meta name="description" content="Carta digital de Grano 40/40 y Sed Point. Pide desde tu mesa y llama al mesero.">
+<meta name="theme-color" content="#1F332A">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/emblema.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="40/40">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top hide" id="top">
+  <div class="top-in">
+    <div class="brand"><img src="img/emblema.png" alt="Emblema 40/40"><div><b>40/40</b><small id="brandSub">Grano 40/40 · Sed Point</small></div></div>
+    <nav class="tabs" aria-label="Vistas" id="tabs"></nav>
+    <div class="who" id="who"></div>
+  </div>
+</header>
+
+<!-- ===== Carga / errores ===== -->
+<main id="v-load" class="login"><img src="img/emblema.png" alt=""><p class="muted">Cargando…</p></main>
+
+<!-- ===== Login staff ===== -->
+<main id="v-login" class="login hide">
+  <img src="img/emblema.png" alt="40/40">
+  <h1>Equipo 40/40</h1>
+  <p class="muted" id="loginMsg">Entra con tu cuenta.</p>
+  <form id="fLogin">
+    <label class="fld hide" id="fNom"><span>Tu nombre</span><input id="lNom" autocomplete="name"></label>
+    <label class="fld"><span>Correo</span><input id="lMail" type="email" autocomplete="email" required></label>
+    <label class="fld"><span>Contraseña</span><span class="pw"><input id="lPass" type="password" autocomplete="current-password" minlength="6" required><button type="button" class="eye" id="lEye" aria-label="Mostrar contraseña" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><line class="slash" x1="3" y1="3" x2="21" y2="21"/></svg></button></span></label>
+    <div class="foot"><button class="btn gold" id="lBtn" type="submit">Entrar</button></div>
+  </form>
+  <p><button class="link" id="lToggle" type="button">¿Eres nuevo? Crea tu cuenta</button></p>
+</main>
+
+<!-- ===== Cuenta pendiente ===== -->
+<main id="v-pend" class="login hide">
+  <img src="img/emblema.png" alt="">
+  <h1>Cuenta en espera</h1>
+  <p class="muted">Tu cuenta ya existe. Un administrador tiene que autorizarla y darte un rol (caja, mesero, cocina o barra). Cuando lo haga, vuelve a entrar.</p>
+  <div class="foot"><button class="btn ghost" data-out>Salir</button><button class="btn gold" onclick="location.reload()">Ya me autorizaron</button></div>
+</main>
+
+<!-- ===== MESA (cliente) ===== -->
+<main id="v-mesa" class="phone hide">
+  <div class="mesa-bar">
+    <span class="chip-mesa">Estás en <b style="color:var(--gold);font-size:18px" id="mesaN">Mesa</b></span>
+    <button class="btn ghost" id="btnCuenta" style="padding:8px 12px;min-height:40px">Pedir la cuenta</button>
+  </div>
+  <div class="switch" role="tablist">
+    <button data-neg="grano" class="on">Grano 40/40<br><small class="muted" style="font-weight:500">Café · comida</small></button>
+    <button data-neg="sed">Sed Point<br><small class="muted" style="font-weight:500">Bar · bebidas</small></button>
+  </div>
+  <div class="hero"><img id="heroImg" src="img/grano.webp" alt="Logotipo Grano 40/40"></div>
+  <div id="tracks"></div>
+  <label class="search"><span aria-hidden="true" class="muted">⌕</span><input id="q" type="search" placeholder="Buscar en la carta" autocomplete="off"></label>
+  <div class="cats" id="cats"></div>
+  <div id="carta"></div>
+</main>
+<div class="dock hide" id="dock">
+  <div class="dock-in">
+    <button class="call" id="btnCall">🔔 Llamar mesero</button>
+    <button class="btn gold cart" id="btnCart"><span id="cartN">Tu pedido</span><span class="price" id="cartT">$0</span></button>
+  </div>
+</div>
+
+<!-- ===== PERSONAL ===== -->
+<main id="v-personal" class="wrap hide">
+  <h1>Servicio en vivo</h1>
+  <p class="lead">Llamados de mesa y pedidos de barra y cocina. Avanza cada pedido y el cliente lo ve en su teléfono.</p>
+  <div class="banner noprint" id="avisoBox">Para recibir los llamados con sonido y vibración, <button class="link" id="btnAvisos">activa los avisos</button>. Deja esta pantalla abierta.</div>
+  <div class="cols">
+    <section class="panel"><h2>Llamados <span class="cnt" id="callN">0</span></h2><div id="calls"></div></section>
+    <section class="panel"><h2>Pedidos <span class="cnt" id="ordN">0</span>
+      <span class="filter" id="area"><button data-a="all" class="on">Todos</button><button data-a="grano">Cocina · Grano</button><button data-a="sed">Barra · Sed Point</button></span></h2>
+      <div id="orders"></div></section>
+  </div>
+</main>
+
+<!-- ===== CAJA ===== -->
+<main id="v-caja" class="wrap hide">
+  <h1>Caja</h1>
+  <p class="lead">Cuentas abiertas por mesa. Cobra, registra el método y la propina; el recibo queda guardado para el corte.</p>
+  <div class="cols">
+    <section class="panel"><h2>Cobrado hoy</h2><div id="cajaHoy"></div><div class="foot"><button class="btn ghost" id="btnCorte2">Hacer corte de caja</button></div></section>
+    <section class="panel"><h2>Cuentas abiertas <span class="cnt" id="openN">0</span></h2><div class="mesas" id="mesasOpen"></div></section>
+  </div>
+</main>
+
+<!-- ===== VENTAS ===== -->
+<main id="v-ventas" class="wrap hide">
+  <h1>Ventas y cortes</h1>
+  <p class="lead">Todo lo cobrado en caja, por método de pago, con propinas, recibos y cortes. Exporta a Excel cualquier periodo.</p>
+  <div class="tools">
+    <div class="chips" id="vr"><button data-r="hoy" class="on">Hoy</button><button data-r="ayer">Ayer</button><button data-r="7d">7 días</button><button data-r="mes">Este mes</button><button data-r="todo">Todo</button></div>
+    <button class="btn gold" id="btnCorte">Hacer corte de caja</button>
+    <button class="btn ghost" id="btnExpV">Exportar Excel</button>
+  </div>
+  <div id="ventasBody"></div>
+</main>
+
+<!-- ===== MENÚ (admin) ===== -->
+<main id="v-admin" class="wrap hide">
+  <h1>Administrar menú</h1>
+  <p class="lead">Edita productos, precios y fotos; los cambios aparecen al instante en todas las mesas. Importa un Excel para cargar todo de golpe o exporta para diseñar el menú final.</p>
+  <div class="tools">
+    <div class="seg" id="aNeg"><button data-n="grano" class="on">Grano 40/40</button><button data-n="sed">Sed Point</button></div>
+    <label class="search"><span class="muted" aria-hidden="true">⌕</span><input id="aq" type="search" placeholder="Buscar producto"></label>
+    <button class="btn gold" id="btnNew">+ Producto</button>
+    <button class="btn ghost" id="btnImp">Importar Excel</button>
+    <button class="btn ghost" id="btnExp">Exportar Excel</button>
+    <input type="file" id="fileX" accept=".xlsx,.xls,.csv" class="hide">
+  </div>
+  <div class="stats" id="stats"></div>
+  <div id="alist"></div>
+</main>
+
+<!-- ===== EQUIPO y MESAS ===== -->
+<main id="v-equipo" class="wrap hide">
+  <h1>Equipo y mesas</h1>
+  <p class="lead">Autoriza las cuentas de tu equipo y dales su rol. Abajo están los QR de cada mesa y cancha para imprimir.</p>
+  <section class="vsec"><h2>Equipo</h2><div id="users"></div></section>
+  <section class="vsec"><h2>Mesas, canchas y códigos QR</h2>
+    <div class="tools noprint"><button class="btn gold" id="btnPrint">Imprimir QR</button><button class="btn ghost" id="btnAddMesa">+ Mesa</button><button class="btn ghost" id="btnAddCancha">+ Cancha</button></div>
+    <div class="qrs" id="qrBox"></div></section>
+</main>
+
+<div id="layer"></div>
+<div id="toastBox"></div>
+<div id="netBox"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" defer></script>
+<script src="app.js"></script>
+</body>
+</html>
