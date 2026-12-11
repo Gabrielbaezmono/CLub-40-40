@@ -48,12 +48,14 @@ const noteOf=(n,c)=>(menu.cats.find(x=>x.neg===n&&x.cat===c)||{}).nota||"";
    MODO CLIENTE (QR de la mesa: ?m=TOKEN)
    ================================================================ */
 const TOKEN=new URLSearchParams(location.search).get("m");
+const PREVIEW=new URLSearchParams(location.search).get("v")==="1";
 let neg="grano",q="",cart=[],mesaInfo=null;
 async function startCliente(){
   cart=ls.get("g40.cart."+TOKEN,[]);
   try{await loadMenu();await refreshMesa()}catch(e){show("load");$("#v-load p").textContent="No pudimos cargar la carta. Revisa tu conexión y vuelve a escanear el QR.";return}
   if(!mesaInfo){show("load");$("#v-load p").textContent="Este código QR ya no es válido. Pide ayuda a tu mesero.";return}
   show("mesa");renderMesa();
+  if(PREVIEW){const b=document.createElement("div");b.className="pvbar";b.innerHTML=`<span>Vista de cliente · ${esc(mesaInfo.nombre||mn(mesaInfo.mesa))}</span><a class="btn gold" href="${esc(location.origin+location.pathname)}">← Volver al panel</a>`;document.body.prepend(b)}
   setInterval(refreshMesa,8000);
   sb.channel("menu").on("postgres_changes",{event:"*",schema:"public",table:"productos"},async()=>{await loadMenu();renderCarta()}).subscribe();
 }
@@ -136,7 +138,7 @@ async function startEquipo(){
   me=p;if(p.rol==="cocina")area="grano";if(p.rol==="barra")area="sed";
   $("#top").classList.remove("hide");setTop();
   $("#who").innerHTML=`<b>${esc(p.nombre||p.email)}</b>${ROLES[p.rol]} · <button class="link" data-out style="font-size:12px">Salir</button>`;
-  if(p.rol==="dueno"||p.rol==="gerente"){sb.from("mesas").select("num,token,activa").eq("activa",true).order("num").limit(1).then(({data})=>{if(data&&data[0]){const l=document.createElement("a");l.className="link";l.style.fontSize="12px";l.style.marginLeft="6px";l.target="_blank";l.rel="noopener";l.href=location.origin+location.pathname+"?m="+data[0].token;l.textContent="Ver como cliente";$("#who").appendChild(l)}})}
+  if(p.rol==="dueno"||p.rol==="gerente"){sb.from("mesas").select("num,token,activa").eq("activa",true).order("num").limit(1).then(({data})=>{if(data&&data[0]){const l=document.createElement("a");l.className="link";l.style.fontSize="12px";l.style.marginLeft="6px";l.href=location.origin+location.pathname+"?m="+data[0].token+"&v=1";l.textContent="Ver como cliente";$("#who").appendChild(l)}})}
   const tabs=TABS[p.rol];$("#tabs").innerHTML=tabs.map(t=>`<a href="#${t}" data-v="${t}">${TABN[t]}${t==="personal"?' <span id="badge"></span>':""}</a>`).join("");
   if(p.rol==="cocina"||p.rol==="barra")$("#area").classList.add("hide");
   try{await loadMenu();await loadNames();await loadServicio();if(["dueno","gerente","caja"].includes(p.rol))await loadCaja()}catch(e){toast(errMsg(e))}
@@ -372,7 +374,7 @@ async function renderEquipo(){
   $$("[data-act]").forEach(b=>b.onclick=async()=>{const u=perfiles.find(x=>x.id===b.dataset.act);const {error}=await sb.from("perfiles").update({activo:!u.activo}).eq("id",u.id);toast(error?errMsg(error):(u.activo?"Cuenta desactivada":"Cuenta activada"));renderEquipo()});
   const base=location.origin+location.pathname;
   $("#qrBox").innerHTML=mesas.map(x=>`<div class="qr${x.activa?"":" off"}">${qrSvg(base+"?m="+x.token)}<b>${esc(x.nombre||mn(x.num))}</b><small>Escanea para ver la carta y pedir</small>
-    <div class="acts noprint" style="justify-content:center"><a class="link" href="${esc(base+"?m="+x.token)}" target="_blank" rel="noopener" style="font-size:12px">Abrir</a><button class="link" style="font-size:12px" data-mren="${x.num}">Renombrar</button><button class="link" style="font-size:12px" data-mact="${x.num}">${x.activa?"Desactivar":"Activar"}</button><button class="link" style="font-size:12px" data-mtok="${x.num}">Nuevo QR</button></div></div>`).join("");
+    <div class="acts noprint" style="justify-content:center"><a class="link" href="${esc(base+"?m="+x.token+"&v=1")}" style="font-size:12px">Abrir</a><button class="link" style="font-size:12px" data-mren="${x.num}">Renombrar</button><button class="link" style="font-size:12px" data-mact="${x.num}">${x.activa?"Desactivar":"Activar"}</button><button class="link" style="font-size:12px" data-mtok="${x.num}">Nuevo QR</button></div></div>`).join("");
   $$("[data-mact]").forEach(b=>b.onclick=async()=>{const x=mesas.find(m=>m.num===+b.dataset.mact);await sb.from("mesas").update({activa:!x.activa}).eq("num",x.num);renderEquipo()});
   $$("[data-mren]").forEach(b=>b.onclick=()=>{const x=mesas.find(m=>m.num===+b.dataset.mren);sheet(`<button class="x" data-close>×</button><h2>Renombrar</h2><label class="fld"><span>Nombre que verá el cliente</span><input id="mnom" value="${esc(x.nombre||mn(x.num))}" maxlength="30"></label><div class="foot"><button class="btn gold" id="okRen">Guardar</button></div>`);
     $("#okRen").onclick=async()=>{const v=$("#mnom").value.trim();if(!v)return;const {error}=await sb.from("mesas").update({nombre:v}).eq("num",x.num);if(error){toast(errMsg(error));return}MN[x.num]=v;close();renderEquipo()}});
