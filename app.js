@@ -8,8 +8,8 @@ const LOGO={grano:"img/grano.webp",sed:"img/sed.webp"},EMB="img/emblema.png";
 const NM={grano:"Grano 40/40",sed:"Sed Point"};
 const MET=["Efectivo","Tarjeta","Transferencia"];
 const EST=["Recibido","En preparación","Listo","Entregado"];
-const ROLES={dueno:"Administrador",caja:"Caja",mesero:"Mesero",cocina:"Cocina",barra:"Barra",pendiente:"Pendiente"};
-const TABS={dueno:["personal","caja","ventas","admin","equipo"],caja:["personal","caja"],mesero:["personal"],cocina:["personal"],barra:["personal"]};
+const ROLES={dueno:"Administrador",gerente:"Gerente",caja:"Caja",mesero:"Mesero",cocina:"Cocina",barra:"Barra",pendiente:"Pendiente"};
+const TABS={dueno:["personal","caja","ventas","admin","equipo"],gerente:["personal","caja","ventas","admin","equipo"],caja:["personal","caja"],mesero:["personal"],cocina:["personal"],barra:["personal"]};
 const TABN={personal:"Servicio",caja:"Caja",ventas:"Ventas",admin:"Menú",equipo:"Equipo"};
 
 const $=s=>document.querySelector(s);
@@ -136,10 +136,10 @@ async function startEquipo(){
   me=p;if(p.rol==="cocina")area="grano";if(p.rol==="barra")area="sed";
   $("#top").classList.remove("hide");setTop();
   $("#who").innerHTML=`<b>${esc(p.nombre||p.email)}</b>${ROLES[p.rol]} · <button class="link" data-out style="font-size:12px">Salir</button>`;
-  if(p.rol==="dueno"){sb.from("mesas").select("num,token,activa").eq("activa",true).order("num").limit(1).then(({data})=>{if(data&&data[0]){const l=document.createElement("a");l.className="link";l.style.fontSize="12px";l.style.marginLeft="6px";l.target="_blank";l.rel="noopener";l.href=location.origin+location.pathname+"?m="+data[0].token;l.textContent="Ver como cliente";$("#who").appendChild(l)}})}
+  if(p.rol==="dueno"||p.rol==="gerente"){sb.from("mesas").select("num,token,activa").eq("activa",true).order("num").limit(1).then(({data})=>{if(data&&data[0]){const l=document.createElement("a");l.className="link";l.style.fontSize="12px";l.style.marginLeft="6px";l.target="_blank";l.rel="noopener";l.href=location.origin+location.pathname+"?m="+data[0].token;l.textContent="Ver como cliente";$("#who").appendChild(l)}})}
   const tabs=TABS[p.rol];$("#tabs").innerHTML=tabs.map(t=>`<a href="#${t}" data-v="${t}">${TABN[t]}${t==="personal"?' <span id="badge"></span>':""}</a>`).join("");
   if(p.rol==="cocina"||p.rol==="barra")$("#area").classList.add("hide");
-  try{await loadMenu();await loadNames();await loadServicio();if(["dueno","caja"].includes(p.rol))await loadCaja()}catch(e){toast(errMsg(e))}
+  try{await loadMenu();await loadNames();await loadServicio();if(["dueno","gerente","caja"].includes(p.rol))await loadCaja()}catch(e){toast(errMsg(e))}
   window.addEventListener("hashchange",route);route();
   sb.channel("servicio")
     .on("postgres_changes",{event:"*",schema:"public",table:"pedidos"},ev=>{if(ev.eventType==="INSERT")alertar("pedido",ev.new);reload()})
@@ -148,7 +148,7 @@ async function startEquipo(){
     .subscribe(st=>{$("#netBox").innerHTML=st==="SUBSCRIBED"?"":(st==="CHANNEL_ERROR"||st==="TIMED_OUT")?'<div class="offline">Sin conexión en vivo. Reintentando…</div>':""});
   setInterval(()=>{if(view==="personal"||view==="caja")render()},30000);
 }
-let rT=null;function reload(){clearTimeout(rT);rT=setTimeout(async()=>{await loadServicio();if(["dueno","caja"].includes(me.rol))await loadCaja();render()},250)}
+let rT=null;function reload(){clearTimeout(rT);rT=setTimeout(async()=>{await loadServicio();if(["dueno","gerente","caja"].includes(me.rol))await loadCaja();render()},250)}
 async function loadNames(){const {data}=await sb.from("mesas").select("num,nombre");(data||[]).forEach(m=>MN[m.num]=m.nombre||mn(m.num))}
 async function loadServicio(){
   const since=new Date(Date.now()-12*3600e3).toISOString();
@@ -366,8 +366,8 @@ async function renderEquipo(){
   perfiles=p.data||[];mesas=m.data||[];mesas.forEach(x=>MN[x.num]=x.nombre||mn(x.num));
   const pend=perfiles.filter(u=>u.rol==="pendiente");
   $("#users").innerHTML=(pend.length?`<div class="banner">${pend.length} cuenta${pend.length>1?"s esperan":" espera"} autorización. Elige su rol.</div>`:"")+perfiles.map(u=>`<div class="urow"><div><b>${esc(u.nombre||"Sin nombre")}</b><small>${esc(u.email||"")}</small></div>
-    <select data-rol="${u.id}" ${u.id===me.id?"disabled":""}>${Object.entries(ROLES).map(([k,v])=>`<option value="${k}" ${u.rol===k?"selected":""}>${v}</option>`).join("")}</select>
-    <button class="tog${u.activo?" on":""}" data-act="${u.id}" title="${u.activo?"Activa":"Desactivada"}" aria-label="Cuenta activa" ${u.id===me.id?"disabled":""}></button></div>`).join("");
+    <select data-rol="${u.id}" ${u.id===me.id||(me.rol!=="dueno"&&u.rol==="dueno")?"disabled":""}>${Object.entries(ROLES).filter(([k])=>me.rol==="dueno"||k!=="dueno"||u.rol==="dueno").map(([k,v])=>`<option value="${k}" ${u.rol===k?"selected":""}>${v}</option>`).join("")}</select>
+    <button class="tog${u.activo?" on":""}" data-act="${u.id}" title="${u.activo?"Activa":"Desactivada"}" aria-label="Cuenta activa" ${u.id===me.id||(me.rol!=="dueno"&&u.rol==="dueno")?"disabled":""}></button></div>`).join("");
   $$("[data-rol]").forEach(s=>s.onchange=async()=>{const {error}=await sb.from("perfiles").update({rol:s.value}).eq("id",s.dataset.rol);toast(error?errMsg(error):"Rol actualizado");renderEquipo()});
   $$("[data-act]").forEach(b=>b.onclick=async()=>{const u=perfiles.find(x=>x.id===b.dataset.act);const {error}=await sb.from("perfiles").update({activo:!u.activo}).eq("id",u.id);toast(error?errMsg(error):(u.activo?"Cuenta desactivada":"Cuenta activada"));renderEquipo()});
   const base=location.origin+location.pathname;
