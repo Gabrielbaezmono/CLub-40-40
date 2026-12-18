@@ -199,7 +199,7 @@ function renderPersonal(){
 const subOf=o=>o.items.reduce((a,c)=>a+c.p*c.qty,0);
 function openAccounts(){const m=new Map();orders.filter(o=>!o.pagado).forEach(o=>{if(!m.has(o.mesa))m.set(o.mesa,[]);m.get(o.mesa).push(o)});return [...m.entries()].sort((a,b)=>a[0]-b[0])}
 function sumBy(rs){const r={sub:0,prop:0,tot:0,n:rs.length,met:{}};MET.forEach(m=>r.met[m]={sub:0,prop:0,n:0});rs.forEach(x=>{const s=+x.sub,p=+x.prop;r.sub+=s;r.prop+=p;r.tot+=s+p;const k=r.met[x.met];if(k){k.sub+=s;k.prop+=p;k.n++}});return r}
-function renderCaja(){
+function renderCaja(){const kb=$("#btnKick");if(kb){kb.classList.toggle("hide",!(PR.conf.cajon&&prnOk()));kb.onclick=abrirCajon}
   const acc=openAccounts();$("#openN").textContent=acc.length;
   $("#mesasOpen").innerHTML=acc.length?acc.map(([m,os])=>{const req=calls.find(c=>c.mesa===m&&c.tipo==="cuenta");const tot=os.reduce((s,o)=>s+subOf(o),0);const n=os.reduce((s,o)=>s+o.items.reduce((a,c)=>a+c.qty,0),0);
     return `<div class="mcard${req?" req":""}"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b style="font-size:18px">${mn(m)}</b>${req?`<span class="pill">Pidió cuenta${req.pago?" · "+esc(req.pago):""}</span>`:""}</div><span class="big price">${fmt(tot)}</span><span class="muted" style="font-size:13px">${n} productos · abierta ${ago(Math.min(...os.map(o=>ts(o.creado))))}</span><button class="btn gold" data-cobrar="${m}">Cobrar</button></div>`}).join(""):`<div class="empty">No hay cuentas abiertas.</div>`;
@@ -545,6 +545,8 @@ function Esc(){const out=[];let txt="";const W=PR.conf.ancho||48;const api={
   wrap:(t,ind="")=>{let a=noAcc(t);const w=W-ind.length;while(a.length>w){let k=a.lastIndexOf(" ",w);if(k<=0)k=w;api.ln(ind+a.slice(0,k));a=a.slice(k).trim()}return api.ln(ind+a)},
   cut:()=>api.raw(10,10,10,29,86,66,0),
   bytes:()=>new Uint8Array([27,64,...out]),plain:()=>txt};return api}
+const KICK=new Uint8Array([27,112,0,25,250]);
+async function abrirCajon(){if(!prnOk()){toast("Conecta la impresora para abrir el cajón");return}try{await prnSend(KICK);toast("Cajón abierto")}catch(e){toast("No se pudo abrir el cajón")}}
 async function prnSend(bytes){if(!prnOk())throw new Error("Impresora no conectada");const ch=PR.ch,n=180;
   for(let i=0;i<bytes.length;i+=n){const part=bytes.slice(i,i+n);if(ch.properties.writeWithoutResponse&&ch.writeValueWithoutResponse){await ch.writeValueWithoutResponse(part);await new Promise(r=>setTimeout(r,25))}else await ch.writeValue(part)}}
 const fh=t=>`${fecha(t)} ${hora(t)}`;
@@ -564,7 +566,7 @@ function corteBytes(c,s){const e=Esc();
   e.hr().row("Ventas",fmt(c.sub)).row("Propinas",fmt(c.prop)).bold(true).row("TOTAL",fmt(c.tot)).bold(false).hr().row("Efectivo esperado",fmt(c.ef_esp)).row("Efectivo contado",c.ef_cont==null?"-":fmt(c.ef_cont)).row("Diferencia",c.dif==null?"-":fmt(c.dif))
    .ln().ln().ln("Firma: ______________________");return e.cut()}
 async function prnDo(kind,obj,key){const copies=Math.max(1,PR.conf.copias||1);
-  try{const b=(kind==="comanda"?comandaBytes(obj):kind==="ticket"?ticketBytes(obj):corteBytes(obj)).bytes();for(let i=0;i<(kind==="ticket"?copies:1);i++)await prnSend(b);if(key)markDone(key);return true}
+  try{let b=(kind==="comanda"?comandaBytes(obj):kind==="ticket"?ticketBytes(obj):corteBytes(obj)).bytes();if(kind==="ticket"&&obj.met==="Efectivo"&&PR.conf.cajon)await prnSend(KICK);for(let i=0;i<(kind==="ticket"?copies:1);i++)await prnSend(b);if(key)markDone(key);return true}
   catch(err){toast("No se pudo imprimir: "+(err.message||err));return false}}
 /* Impresión manual: con impresora conectada en este equipo, directo; si no, la del sistema */
 async function imprimir(kind,obj){if(prnOk())return prnDo(kind,obj);sysPrint(kind,obj)}
@@ -580,17 +582,19 @@ function renderPrn(){const ok=prnOk(),sup=btSupported(),c=PR.conf;
   $("#prnBody").innerHTML=`
   <div class="card ${ok?"":"alert"}"><div class="hd"><b style="font-size:18px">${ok?"✓ Conectada: "+esc(PR.dev.name||"Impresora"):"Sin impresora conectada"}</b></div>
    ${sup?`<p class="muted" style="margin:6px 0 10px">${ok?"Este dispositivo imprime lo que marques abajo.":"Enciende la impresora, activa el Bluetooth y toca Conectar."}</p>
-   <div class="acts"><button class="btn gold" id="pConn">${ok?"Cambiar impresora":"Conectar impresora"}</button>${ok?`<button class="btn ghost" id="pTest">Imprimir prueba</button><button class="btn ghost" id="pOff">Desconectar</button>`:""}</div>`
+   <div class="acts"><button class="btn gold" id="pConn">${ok?"Cambiar impresora":"Conectar impresora"}</button>${ok?`<button class="btn ghost" id="pTest">Imprimir prueba</button>${c.cajon?`<button class="btn ghost" id="pKick">Abrir cajón</button>`:""}<button class="btn ghost" id="pOff">Desconectar</button>`:""}</div>`
    :`<p style="margin:8px 0 0">Este navegador no puede usar Bluetooth. Para conectar la impresora usa <b>Chrome en una tablet Android</b> o en la computadora de caja. iPhone y iPad no lo permiten.</p>`}</div>
   <h2 style="font-size:24px;margin:22px 0 6px">¿Qué imprime este dispositivo?</h2>
   <p class="muted" style="margin:0 0 8px;font-size:14px">Marca solo lo que corresponde a esta estación para no imprimir doble. Ejemplo: la tablet de cocina solo Comandas de cocina; la de barra y caja (con cuenta de Caja), Comandas de barra y Tickets.</p>
   ${[["grano","Comandas de cocina (Grano 40/40)"],["sed","Comandas de barra (Sed Point)"],["tickets","Tickets de venta al cobrar"],["cortes","Cortes de caja al guardarlos"]].filter(([k])=>!["tickets","cortes"].includes(k)||["dueno","gerente","caja"].includes(me.rol)).map(([k,l])=>`<label class="opt"><span>${l}</span><input type="checkbox" data-pc="${k}" ${c[k]?"checked":""}></label>`).join("")}${["dueno","gerente","caja"].includes(me.rol)?"":`<p class="muted" style="font-size:13px">Para imprimir tickets y cortes, esta estación debe entrar con una cuenta de Caja, Gerente o Administrador.</p>`}
+  ${["dueno","gerente","caja"].includes(me.rol)?`<label class="opt"><span>Abrir cajón de dinero al cobrar en efectivo</span><input type="checkbox" data-pc="cajon" ${c.cajon?"checked":""}></label>`:""}
   <label class="opt"><span>Imprimir automáticamente al llegar</span><input type="checkbox" data-pc="auto" ${c.auto?"checked":""}></label>
   <div class="two"><label class="fld"><span>Ancho del papel</span><select id="pAncho"><option value="48" ${c.ancho===48?"selected":""}>80 mm</option><option value="32" ${c.ancho===32?"selected":""}>58 mm</option></select></label>
   <label class="fld"><span>Copias de cada ticket</span><select id="pCop"><option value="1" ${c.copias===1?"selected":""}>1</option><option value="2" ${c.copias===2?"selected":""}>2 (cliente y caja)</option></select></label></div>
   <p class="muted" style="font-size:13px">Deja esta pantalla abierta en la estación. Si la impresora se apaga o la app se recarga, toca "Conectar" de nuevo.</p>`;
   const pc=$("#pConn");if(pc)pc.onclick=async()=>{await prnConnect();renderPrn()};
   const pt=$("#pTest");if(pt)pt.onclick=()=>prnDo("ticket",{folio:0,mesa:1,creado:new Date().toISOString(),items:[{qty:1,nom:"Prueba de impresion",vn:"",p:0}],sub:0,prop:0,total:0,met:"Prueba"});
+  const pk=$("#pKick");if(pk)pk.onclick=abrirCajon;
   const po=$("#pOff");if(po)po.onclick=()=>{try{PR.dev.gatt.disconnect()}catch(e){}PR.ch=null;renderPrn();prnBar()};
   $$("[data-pc]").forEach(i=>i.onchange=()=>{c[i.dataset.pc]=i.checked;prnSave();prnBar()});
   $("#pAncho").onchange=e=>{c.ancho=+e.target.value;prnSave()};$("#pCop").onchange=e=>{c.copias=+e.target.value;prnSave()};
