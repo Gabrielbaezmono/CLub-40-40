@@ -9,8 +9,8 @@ const NM={grano:"Grano 40/40",sed:"Sed Point"};
 const MET=["Efectivo","Tarjeta","Transferencia"];
 const EST=["Recibido","En preparación","Listo","Entregado"];
 const ROLES={dueno:"Administrador",gerente:"Gerente",caja:"Caja",mesero:"Mesero",cocina:"Cocina",barra:"Barra",pendiente:"Pendiente"};
-const TABS={dueno:["personal","caja","ventas","admin","inv","equipo"],gerente:["personal","caja","ventas","admin","inv","equipo"],caja:["personal","caja"],mesero:["personal"],cocina:["personal"],barra:["personal"]};
-const TABN={personal:"Servicio",caja:"Caja",ventas:"Ventas",admin:"Menú",inv:"Inventario",equipo:"Equipo"};
+const TABS={dueno:["personal","caja","ventas","admin","inv","equipo","prn"],gerente:["personal","caja","ventas","admin","inv","equipo","prn"],caja:["personal","caja","prn"],mesero:["personal"],cocina:["personal","prn"],barra:["personal","prn"]};
+const TABN={personal:"Servicio",caja:"Caja",ventas:"Ventas",admin:"Menú",inv:"Inventario",equipo:"Equipo",prn:"Impresora"};
 
 const $=s=>document.querySelector(s);
 const $$=s=>document.querySelectorAll(s);
@@ -29,7 +29,7 @@ function sheet(html,after){$("#layer").innerHTML=`<div class="scrim"><div class=
   $("#layer .scrim").onclick=e=>{if(e.target.classList.contains("scrim")||e.target.closest("[data-close]"))close()};if(after)after()}
 function close(){$("#layer").innerHTML=""}
 document.addEventListener("keydown",e=>{if(e.key==="Escape")close()});
-function show(id){["load","login","pend","mesa","personal","caja","ventas","admin","inv","equipo"].forEach(v=>$("#v-"+v).classList.toggle("hide",v!==id));$("#dock").classList.toggle("hide",id!=="mesa")}
+function show(id){["load","login","pend","mesa","personal","caja","ventas","admin","inv","equipo","prn"].forEach(v=>$("#v-"+v).classList.toggle("hide",v!==id));$("#dock").classList.toggle("hide",id!=="mesa")}
 
 /* ====== Menú (compartido) ====== */
 let menu={cats:[],items:[]};
@@ -142,9 +142,10 @@ async function startEquipo(){
   const tabs=TABS[p.rol];$("#tabs").innerHTML=tabs.map(t=>`<a href="#${t}" data-v="${t}">${TABN[t]}${t==="personal"?' <span id="badge"></span>':""}</a>`).join("");
   if(p.rol==="cocina"||p.rol==="barra")$("#area").classList.add("hide");
   try{await loadMenu();await loadNames();await loadServicio();if(["dueno","gerente","caja"].includes(p.rol))await loadCaja()}catch(e){toast(errMsg(e))}
-  window.addEventListener("hashchange",route);route();
+  window.addEventListener("hashchange",route);route();prnBar();
   sb.channel("servicio")
-    .on("postgres_changes",{event:"*",schema:"public",table:"pedidos"},ev=>{if(ev.eventType==="INSERT")alertar("pedido",ev.new);reload()})
+    .on("postgres_changes",{event:"*",schema:"public",table:"pedidos"},ev=>{if(ev.eventType==="INSERT"){alertar("pedido",ev.new);autoPrint("pedidos",ev.new)}reload()})
+    .on("postgres_changes",{event:"INSERT",schema:"public",table:"recibos"},ev=>{autoPrint("recibos",ev.new)})
     .on("postgres_changes",{event:"*",schema:"public",table:"llamados"},ev=>{if(ev.eventType==="INSERT")alertar("llamado",ev.new);reload()})
     .on("postgres_changes",{event:"*",schema:"public",table:"productos"},async()=>{await loadMenu();if(view==="admin")renderAdmin()})
     .subscribe(st=>{$("#netBox").innerHTML=st==="SUBSCRIBED"?"":(st==="CHANNEL_ERROR"||st==="TIMED_OUT")?'<div class="offline">Sin conexión en vivo. Reintentando…</div>':""});
@@ -159,7 +160,7 @@ async function loadServicio(){
 async function loadCaja(){const {data,error}=await sb.from("recibos").select("*").gte("creado",new Date(dayStart()).toISOString()).order("folio");if(!error)recibos=data}
 function route(){close();const tabs=TABS[me.rol];const v=location.hash.slice(1);view=tabs.includes(v)?v:tabs[0];
   show(view);$$("#tabs a").forEach(a=>a.classList.toggle("on",a.dataset.v===view));render()}
-async function render(){if(!me)return;if(view==="personal")renderPersonal();else if(view==="caja")renderCaja();else if(view==="ventas")renderVentas();else if(view==="admin")renderAdmin();else if(view==="equipo")renderEquipo();else if(view==="inv")renderInv();badge()}
+async function render(){if(!me)return;if(view==="personal")renderPersonal();else if(view==="caja")renderCaja();else if(view==="ventas")renderVentas();else if(view==="admin")renderAdmin();else if(view==="equipo")renderEquipo();else if(view==="inv")renderInv();else if(view==="prn")renderPrn();badge()}
 function badge(){const b=$("#badge");if(!b)return;const n=calls.length+orders.filter(o=>o.est===0&&(area==="all"||o.neg===area)).length;b.innerHTML=n?`<span class="cnt" style="margin-left:6px">${n}</span>`:""}
 
 /* ---- Avisos ---- */
@@ -189,7 +190,8 @@ function renderPersonal(){
   $("#ordN").textContent=act.length;
   $("#orders").innerHTML=act.length?act.map(o=>`<div class="card${o.est===0?" alert":""}"><div class="hd"><span class="m">${mn(o.mesa)}</span><span class="pill ${o.neg}">${o.neg==="grano"?"Cocina · Grano":"Barra · Sed Point"}</span><span class="muted" style="font-size:13px">${ago(o.creado)}</span></div>
     <ul>${o.items.map(c=>`<li><b>${c.qty}×</b> ${esc(c.nom)}${c.vn?` <span>· ${esc(c.vn)}</span>`:""}${c.nota?` <span>· “${esc(c.nota)}”</span>`:""}</li>`).join("")}</ul>
-    <div class="acts"><span class="pill">${EST[o.est]}</span><button class="btn gold" data-adv="${esc(o.id)}" data-e="${o.est}">${o.est===0?"Empezar a preparar":o.est===1?"Marcar listo":"Entregado"}</button></div></div>`).join(""):`<div class="empty">No hay pedidos pendientes${area==="all"?"":" en esta área"}.</div>`;
+    <div class="acts"><span class="pill">${EST[o.est]}</span><button class="btn ghost" data-prc="${esc(o.id)}">🖨 Comanda</button><button class="btn gold" data-adv="${esc(o.id)}" data-e="${o.est}">${o.est===0?"Empezar a preparar":o.est===1?"Marcar listo":"Entregado"}</button></div></div>`).join(""):`<div class="empty">No hay pedidos pendientes${area==="all"?"":" en esta área"}.</div>`;
+  $$("[data-prc]").forEach(b=>b.onclick=()=>{const o=orders.find(x=>x.id===b.dataset.prc);if(o)imprimir("comanda",o)});
   $$("[data-adv]").forEach(b=>b.onclick=async()=>{b.disabled=true;const {error}=await sb.from("pedidos").update({est:+b.dataset.e+1}).eq("id",b.dataset.adv);if(error)toast(errMsg(error));reload()});
 }
 
@@ -232,7 +234,7 @@ function showTicket(r){if(!r)return;sheet(`<button class="x" data-close>×</butt
   <div class="r"><span>Folio ${r.folio}</span><span>${mn(r.mesa)}</span></div><div class="r"><span>${fecha(r.creado)}</span><span>${hora(r.creado)}</span></div><hr>`+
   r.items.map(c=>`<div class="r"><span>${c.qty}× ${esc(c.nom)}${c.vn?" ("+esc(c.vn)+")":""}</span><span class="price">${fmt(c.p*c.qty)}</span></div>`).join("")+
   `<hr><div class="r"><span>Subtotal</span><span class="price">${fmt(r.sub)}</span></div><div class="r"><span>Propina</span><span class="price">${fmt(r.prop)}</span></div><div class="r" style="font-weight:700;font-size:16px"><span>Total</span><span class="price">${fmt(r.total)}</span></div><div class="r"><span>Pago</span><span>${esc(r.met)}</span></div></div>
-  <div class="foot"><button class="btn gold" data-close>Listo</button></div>`)}
+  <div class="foot"><button class="btn ghost" id="tkPrint">🖨 Imprimir</button><button class="btn gold" data-close>Listo</button></div>`);$("#tkPrint").onclick=()=>imprimir("ticket",r)}
 
 /* ---- Ventas ---- */
 $$("#vr button").forEach(b=>b.onclick=()=>{vr=b.dataset.r;$$("#vr button").forEach(x=>x.classList.toggle("on",x===b));renderVentas()});
@@ -264,7 +266,7 @@ async function openCorte(){const c=await sb.from("cortes").select("hasta").order
   <div class="foot"><button class="btn ghost" data-close>Cancelar</button><button class="btn gold" id="okCorte" ${s.n?"":"disabled"}>Guardar corte</button></div>`);
   $("#efc").oninput=()=>{const v=parseFloat($("#efc").value.replace(/[$,]/g,""));$("#dif").textContent=isNaN(v)?"":(v-efEsp===0?"Cuadra exacto":`Diferencia: ${fmt(v-efEsp)}`)};
   $("#okCorte").onclick=async()=>{const v=parseFloat($("#efc").value.replace(/[$,]/g,""));const row={desde,hasta:new Date().toISOString(),recibos:s.n,sub:s.sub,prop:s.prop,tot:s.tot,met:Object.fromEntries(MET.map(m=>[m,s.met[m].sub+s.met[m].prop])),ef_esp:efEsp,ef_cont:isNaN(v)?null:v,dif:isNaN(v)?null:v-efEsp,hecho_por:me.id};
-    const {error:e2}=await sb.from("cortes").insert(row);if(e2){toast(errMsg(e2));return}close();toast("Corte guardado");render()}}
+    const {data:cr,error:e2}=await sb.from("cortes").insert(row).select().single();if(e2){toast(errMsg(e2));return}close();toast("Corte guardado");if(PR.conf.cortes&&prnOk())prnDo("corte",cr);else sheet(`<button class="x" data-close>×</button><h2>Corte guardado</h2><p class="muted">¿Quieres imprimirlo para firmarlo?</p><div class="foot"><button class="btn ghost" data-close>No</button><button class="btn gold" id="cPr">🖨 Imprimir corte</button></div>`,()=>{$("#cPr").onclick=()=>{imprimir("corte",cr);close()}});render()}}
 $("#btnCorte").onclick=openCorte;$("#btnCorte2").onclick=openCorte;
 function needX(){if(window.XLSX)return true;toast("La herramienta de Excel aún está cargando. Intenta en unos segundos.");return false}
 function saveXlsx(wb,name){XLSX.writeFile(wb,name)}
@@ -508,6 +510,91 @@ function openVentaRapida(){let items=[],met="Efectivo",pct=0,qq="";
     if(error){b.disabled=false;toast(errMsg(error));return}await loadCaja();await loadServicio();render();const r=recibos.find(x=>x.folio===folio);if(r)showTicket(r);else{close();toast("Cobrado · folio "+folio)}};
   draw();setTimeout(()=>$("#vrQ").focus(),50)}
 $("#btnVR").onclick=openVentaRapida;
+
+/* ---- Impresora térmica Bluetooth (ESC/POS) ---- */
+const PR={dev:null,ch:null,conf:ls.get("g40.prn",{grano:false,sed:false,tickets:false,cortes:false,ancho:48,auto:true,copias:1}),done:new Set(ls.get("g40.prn.done",[]))};
+const BT_SVC=["000018f0-0000-1000-8000-00805f9b34fb","e7810a71-73ae-499d-8c15-faa9aef0c3f2","49535343-fe7d-4ae5-8fa9-9fafd205e455","0000ff00-0000-1000-8000-00805f9b34fb","0000ffe0-0000-1000-8000-00805f9b34fb","0000fee7-0000-1000-8000-00805f9b34fb","0000ae30-0000-1000-8000-00805f9b34fb"];
+const prnOk=()=>!!(PR.ch&&PR.dev&&PR.dev.gatt&&PR.dev.gatt.connected);
+const btSupported=()=>!!(navigator.bluetooth&&navigator.bluetooth.requestDevice);
+function prnSave(){ls.set("g40.prn",PR.conf)}
+function markDone(k){PR.done.add(k);const a=[...PR.done].slice(-400);PR.done=new Set(a);ls.set("g40.prn.done",a)}
+async function prnConnect(){
+  if(!btSupported()){toast("Este dispositivo no puede conectarse por Bluetooth desde el navegador. Usa Chrome en Android o en computadora.");return false}
+  try{const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:BT_SVC});
+    const srv=await dev.gatt.connect();let ch=null;
+    for(const s of await srv.getPrimaryServices()){for(const c of await s.getCharacteristics()){if(c.properties.write||c.properties.writeWithoutResponse){ch=c;break}}if(ch)break}
+    if(!ch){toast("Esa impresora no aceptó la conexión. Revisa que sea Bluetooth BLE compatible con ESC/POS.");dev.gatt.disconnect();return false}
+    PR.dev=dev;PR.ch=ch;ls.set("g40.prn.name",dev.name||"Impresora");
+    dev.addEventListener("gattserverdisconnected",()=>{PR.ch=null;prnBar();if(view==="prn")renderPrn()});
+    prnBar();toast("Impresora conectada");return true}
+  catch(e){if(e&&e.name!=="NotFoundError")toast("No se pudo conectar: "+(e.message||e));return false}}
+function prnBar(){const b=$("#prnBar");if(!b)return;const want=PR.conf.grano||PR.conf.sed||PR.conf.tickets;
+  b.innerHTML=want&&!prnOk()&&me?`<div class="offline" style="background:var(--cafe);color:var(--arena)">Impresora desconectada · <button class="link" id="prnRe" style="color:var(--gold)">Conectar</button></div>`:"";
+  const r=$("#prnRe");if(r)r.onclick=prnConnect}
+/* texto → bytes ESC/POS (sin acentos para máxima compatibilidad) */
+const noAcc=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ñ/g,"n").replace(/Ñ/g,"N").replace(/[¿¡]/g,"").replace(/[·•]/g,"-").replace(/[–—]/g,"-").replace(/[“”]/g,'"').replace(/[^\x20-\x7E\n]/g,"");
+function Esc(){const out=[];let txt="";const W=PR.conf.ancho||48;const api={
+  raw:(...b)=>{out.push(...b);return api},
+  text:t=>{const s=noAcc(t);txt+=s;for(const ch of s)out.push(ch.charCodeAt(0));return api},
+  ln:(t="")=>{api.text(t);txt+="\n";return api.raw(10)},
+  center:()=>api.raw(27,97,1),left:()=>api.raw(27,97,0),
+  bold:on=>api.raw(27,69,on?1:0),big:on=>api.raw(29,33,on?17:0),tall:on=>api.raw(29,33,on?1:0),
+  hr:()=>api.ln("-".repeat(W)),
+  row:(a,b)=>{a=noAcc(a);b=noAcc(b);const sp=W-b.length-1;const lines=[];while(a.length>sp){let k=a.lastIndexOf(" ",sp);if(k<=0)k=sp;lines.push(a.slice(0,k));a=a.slice(k).trim()}
+    lines.forEach(l=>api.ln(l));return api.ln(a+" ".repeat(Math.max(1,W-a.length-b.length))+b)},
+  wrap:(t,ind="")=>{let a=noAcc(t);const w=W-ind.length;while(a.length>w){let k=a.lastIndexOf(" ",w);if(k<=0)k=w;api.ln(ind+a.slice(0,k));a=a.slice(k).trim()}return api.ln(ind+a)},
+  cut:()=>api.raw(10,10,10,29,86,66,0),
+  bytes:()=>new Uint8Array([27,64,...out]),plain:()=>txt};return api}
+async function prnSend(bytes){if(!prnOk())throw new Error("Impresora no conectada");const ch=PR.ch,n=180;
+  for(let i=0;i<bytes.length;i+=n){const part=bytes.slice(i,i+n);if(ch.properties.writeWithoutResponse&&ch.writeValueWithoutResponse){await ch.writeValueWithoutResponse(part);await new Promise(r=>setTimeout(r,25))}else await ch.writeValue(part)}}
+const fh=t=>`${fecha(t)} ${hora(t)}`;
+function comandaBytes(o){const e=Esc();
+  e.center().big(true).ln(o.neg==="grano"?"COCINA":"BARRA").big(false).bold(true).tall(true).ln(mn(o.mesa)).tall(false).bold(false).ln(fh(o.creado)).left().hr();
+  o.items.forEach(c=>{e.bold(true).tall(true).wrap(`${c.qty} x ${c.nom}`).tall(false).bold(false);if(c.vn)e.wrap(`- ${c.vn}`,"   ");if(c.nota)e.bold(true).wrap(`* ${c.nota}`,"   ").bold(false)});
+  e.hr();if(o.folio)e.ln("Pagado · folio "+o.folio);return e.cut()}
+function ticketBytes(r){const e=Esc();
+  e.center().big(true).ln("40/40").big(false).ln("Grano 40/40 · Sed Point").ln("Club de padel").hr().left()
+   .row(`Folio ${r.folio}`,mn(r.mesa)).row(fecha(r.creado),hora(r.creado)).hr();
+  r.items.forEach(c=>e.row(`${c.qty} ${c.nom}${c.vn?" ("+c.vn+")":""}`,fmt(c.p*c.qty)));
+  e.hr().row("Subtotal",fmt(r.sub)).row("Propina",fmt(r.prop)).bold(true).tall(true).row("TOTAL",fmt(r.total)).tall(false).bold(false).row("Pago",r.met)
+   .hr().center().ln("Gracias por su visita").ln("Nota de venta · no es comprobante fiscal");return e.cut()}
+function corteBytes(c,s){const e=Esc();
+  e.center().big(true).ln("CORTE DE CAJA").big(false).ln(`Corte ${c.n||""}`).left().hr().row("Desde",fh(c.desde)).row("Hasta",fh(c.hasta)).row("Recibos",String(c.recibos)).hr();
+  MET.forEach(m=>e.row(m,fmt(c.met[m]||0)));
+  e.hr().row("Ventas",fmt(c.sub)).row("Propinas",fmt(c.prop)).bold(true).row("TOTAL",fmt(c.tot)).bold(false).hr().row("Efectivo esperado",fmt(c.ef_esp)).row("Efectivo contado",c.ef_cont==null?"-":fmt(c.ef_cont)).row("Diferencia",c.dif==null?"-":fmt(c.dif))
+   .ln().ln().ln("Firma: ______________________");return e.cut()}
+async function prnDo(kind,obj,key){const copies=Math.max(1,PR.conf.copias||1);
+  try{const b=(kind==="comanda"?comandaBytes(obj):kind==="ticket"?ticketBytes(obj):corteBytes(obj)).bytes();for(let i=0;i<(kind==="ticket"?copies:1);i++)await prnSend(b);if(key)markDone(key);return true}
+  catch(err){toast("No se pudo imprimir: "+(err.message||err));return false}}
+/* Impresión manual: con impresora conectada en este equipo, directo; si no, la del sistema */
+async function imprimir(kind,obj){if(prnOk())return prnDo(kind,obj);sysPrint(kind,obj)}
+function sysPrint(kind,obj){const w=PR.conf.ancho===32?"58mm":"80mm";const pre=(kind==="comanda"?comandaBytes(obj):kind==="ticket"?ticketBytes(obj):corteBytes(obj)).plain();
+  const fr=document.createElement("iframe");fr.style.cssText="position:fixed;width:0;height:0;border:0;right:0;bottom:0";document.body.appendChild(fr);
+  fr.contentDocument.write(`<pre style="font:12px/1.3 monospace;width:${w};margin:0;white-space:pre-wrap">${esc(pre)}</pre>`);fr.contentDocument.close();
+  setTimeout(()=>{try{fr.contentWindow.print()}catch(e){toast("No se pudo abrir la impresión")}setTimeout(()=>fr.remove(),2000)},150)}
+/* Estación automática: imprime comandas al llegar y tickets al cobrar */
+function autoPrint(table,row){if(!PR.conf.auto||!prnOk())return;
+  if(table==="pedidos"&&PR.conf[row.neg]&&!PR.done.has("c"+row.id))prnDo("comanda",row,"c"+row.id);
+  if(table==="recibos"&&PR.conf.tickets&&!PR.done.has("t"+row.folio))prnDo("ticket",row,"t"+row.folio)}
+function renderPrn(){const ok=prnOk(),sup=btSupported(),c=PR.conf;
+  $("#prnBody").innerHTML=`
+  <div class="card ${ok?"":"alert"}"><div class="hd"><b style="font-size:18px">${ok?"✓ Conectada: "+esc(PR.dev.name||"Impresora"):"Sin impresora conectada"}</b></div>
+   ${sup?`<p class="muted" style="margin:6px 0 10px">${ok?"Este dispositivo imprime lo que marques abajo.":"Enciende la impresora, activa el Bluetooth y toca Conectar."}</p>
+   <div class="acts"><button class="btn gold" id="pConn">${ok?"Cambiar impresora":"Conectar impresora"}</button>${ok?`<button class="btn ghost" id="pTest">Imprimir prueba</button><button class="btn ghost" id="pOff">Desconectar</button>`:""}</div>`
+   :`<p style="margin:8px 0 0">Este navegador no puede usar Bluetooth. Para conectar la impresora usa <b>Chrome en una tablet Android</b> o en la computadora de caja. iPhone y iPad no lo permiten.</p>`}</div>
+  <h2 style="font-size:24px;margin:22px 0 6px">¿Qué imprime este dispositivo?</h2>
+  <p class="muted" style="margin:0 0 8px;font-size:14px">Marca solo lo que corresponde a esta estación para no imprimir doble. Ejemplo: la tablet de cocina solo Comandas de cocina; la de barra y caja (con cuenta de Caja), Comandas de barra y Tickets.</p>
+  ${[["grano","Comandas de cocina (Grano 40/40)"],["sed","Comandas de barra (Sed Point)"],["tickets","Tickets de venta al cobrar"],["cortes","Cortes de caja al guardarlos"]].filter(([k])=>!["tickets","cortes"].includes(k)||["dueno","gerente","caja"].includes(me.rol)).map(([k,l])=>`<label class="opt"><span>${l}</span><input type="checkbox" data-pc="${k}" ${c[k]?"checked":""}></label>`).join("")}${["dueno","gerente","caja"].includes(me.rol)?"":`<p class="muted" style="font-size:13px">Para imprimir tickets y cortes, esta estación debe entrar con una cuenta de Caja, Gerente o Administrador.</p>`}
+  <label class="opt"><span>Imprimir automáticamente al llegar</span><input type="checkbox" data-pc="auto" ${c.auto?"checked":""}></label>
+  <div class="two"><label class="fld"><span>Ancho del papel</span><select id="pAncho"><option value="48" ${c.ancho===48?"selected":""}>80 mm</option><option value="32" ${c.ancho===32?"selected":""}>58 mm</option></select></label>
+  <label class="fld"><span>Copias de cada ticket</span><select id="pCop"><option value="1" ${c.copias===1?"selected":""}>1</option><option value="2" ${c.copias===2?"selected":""}>2 (cliente y caja)</option></select></label></div>
+  <p class="muted" style="font-size:13px">Deja esta pantalla abierta en la estación. Si la impresora se apaga o la app se recarga, toca "Conectar" de nuevo.</p>`;
+  const pc=$("#pConn");if(pc)pc.onclick=async()=>{await prnConnect();renderPrn()};
+  const pt=$("#pTest");if(pt)pt.onclick=()=>prnDo("ticket",{folio:0,mesa:1,creado:new Date().toISOString(),items:[{qty:1,nom:"Prueba de impresion",vn:"",p:0}],sub:0,prop:0,total:0,met:"Prueba"});
+  const po=$("#pOff");if(po)po.onclick=()=>{try{PR.dev.gatt.disconnect()}catch(e){}PR.ch=null;renderPrn();prnBar()};
+  $$("[data-pc]").forEach(i=>i.onchange=()=>{c[i.dataset.pc]=i.checked;prnSave();prnBar()});
+  $("#pAncho").onchange=e=>{c.ancho=+e.target.value;prnSave()};$("#pCop").onchange=e=>{c.copias=+e.target.value;prnSave()};
+}
 
 /* ---- Equipo y mesas ---- */
 async function renderEquipo(){
