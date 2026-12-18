@@ -91,7 +91,7 @@
   <p class="lead">Cuentas abiertas por mesa. Cobra, registra el método y la propina; el recibo queda guardado para el corte.</p>
   <div class="cols">
     <section class="panel"><h2>Cobrado hoy</h2><div id="cajaHoy"></div><div class="foot"><button class="btn ghost" id="btnCorte2">Hacer corte de caja</button></div></section>
-    <section class="panel"><h2>Cuentas abiertas <span class="cnt" id="openN">0</span></h2><div class="mesas" id="mesasOpen"></div></section>
+    <section class="panel"><h2>Cuentas abiertas <span class="cnt" id="openN">0</span> <button class="btn gold" id="btnVR" style="margin-left:auto;font-family:Montserrat;font-size:14px">+ Venta rápida</button></h2><div class="mesas" id="mesasOpen"></div></section>
   </div>
 </main>
 
@@ -121,6 +121,23 @@
   </div>
   <div class="stats" id="stats"></div>
   <div id="alist"></div>
+</main>
+
+<!-- ===== INVENTARIO ===== -->
+<main id="v-inv" class="wrap hide">
+  <h1>Inventario</h1>
+  <p class="lead">Stock de insumos al día. Cada venta descuenta sola lo que usa según la receta del producto; aquí registras compras, mermas y conteos.</p>
+  <div class="tools">
+    <div class="chips" id="ivF"><button data-f="all" class="on">Todos</button><button data-f="bajo">Stock bajo</button><button data-f="inact">Inactivos</button></div>
+    <label class="search"><span class="muted" aria-hidden="true">⌕</span><input id="ivq" type="search" placeholder="Buscar insumo"></label>
+    <button class="btn gold" id="btnNewIns">+ Insumo</button>
+    <button class="btn ghost" id="btnImpI">Importar Excel</button>
+    <button class="btn ghost" id="btnExpI">Exportar Excel</button>
+    <input type="file" id="fileI" accept=".xlsx,.xls,.csv" class="hide">
+  </div>
+  <div class="stats" id="ivStats"></div>
+  <div id="ivList"></div>
+  <section class="vsec"><h2>Últimos movimientos</h2><div id="ivMovs"></div></section>
 </main>
 
 <!-- ===== EQUIPO y MESAS ===== -->

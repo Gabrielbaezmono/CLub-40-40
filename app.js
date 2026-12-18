@@ -9,8 +9,8 @@ const NM={grano:"Grano 40/40",sed:"Sed Point"};
 const MET=["Efectivo","Tarjeta","Transferencia"];
 const EST=["Recibido","En preparación","Listo","Entregado"];
 const ROLES={dueno:"Administrador",gerente:"Gerente",caja:"Caja",mesero:"Mesero",cocina:"Cocina",barra:"Barra",pendiente:"Pendiente"};
-const TABS={dueno:["personal","caja","ventas","admin","equipo"],gerente:["personal","caja","ventas","admin","equipo"],caja:["personal","caja"],mesero:["personal"],cocina:["personal"],barra:["personal"]};
-const TABN={personal:"Servicio",caja:"Caja",ventas:"Ventas",admin:"Menú",equipo:"Equipo"};
+const TABS={dueno:["personal","caja","ventas","admin","inv","equipo"],gerente:["personal","caja","ventas","admin","inv","equipo"],caja:["personal","caja"],mesero:["personal"],cocina:["personal"],barra:["personal"]};
+const TABN={personal:"Servicio",caja:"Caja",ventas:"Ventas",admin:"Menú",inv:"Inventario",equipo:"Equipo"};
 
 const $=s=>document.querySelector(s);
 const $$=s=>document.querySelectorAll(s);
@@ -23,13 +23,13 @@ function ago(t){const m=Math.floor((Date.now()-ts(t))/60000);return m<1?"ahora":
 const hora=t=>new Date(t).toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"});
 const fecha=t=>new Date(t).toLocaleDateString("es-MX",{day:"2-digit",month:"short",year:"numeric"});
 function dayStart(d=new Date()){const x=new Date(d);x.setHours(0,0,0,0);return x.getTime()}
-let MN={};const mn=n=>MN[n]||(n>100?"Cancha "+(n-100):"Mesa "+n);
+let MN={0:"Mostrador"};const mn=n=>MN[n]||(n>100?"Cancha "+(n-100):"Mesa "+n);
 const errMsg=e=>(e&&(e.message||e.error_description))||"Error de conexión";
 function sheet(html,after){$("#layer").innerHTML=`<div class="scrim"><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`;
   $("#layer .scrim").onclick=e=>{if(e.target.classList.contains("scrim")||e.target.closest("[data-close]"))close()};if(after)after()}
 function close(){$("#layer").innerHTML=""}
 document.addEventListener("keydown",e=>{if(e.key==="Escape")close()});
-function show(id){["load","login","pend","mesa","personal","caja","ventas","admin","equipo"].forEach(v=>$("#v-"+v).classList.toggle("hide",v!==id));$("#dock").classList.toggle("hide",id!=="mesa")}
+function show(id){["load","login","pend","mesa","personal","caja","ventas","admin","inv","equipo"].forEach(v=>$("#v-"+v).classList.toggle("hide",v!==id));$("#dock").classList.toggle("hide",id!=="mesa")}
 
 /* ====== Menú (compartido) ====== */
 let menu={cats:[],items:[]};
@@ -159,7 +159,7 @@ async function loadServicio(){
 async function loadCaja(){const {data,error}=await sb.from("recibos").select("*").gte("creado",new Date(dayStart()).toISOString()).order("folio");if(!error)recibos=data}
 function route(){close();const tabs=TABS[me.rol];const v=location.hash.slice(1);view=tabs.includes(v)?v:tabs[0];
   show(view);$$("#tabs a").forEach(a=>a.classList.toggle("on",a.dataset.v===view));render()}
-async function render(){if(!me)return;if(view==="personal")renderPersonal();else if(view==="caja")renderCaja();else if(view==="ventas")renderVentas();else if(view==="admin")renderAdmin();else if(view==="equipo")renderEquipo();badge()}
+async function render(){if(!me)return;if(view==="personal")renderPersonal();else if(view==="caja")renderCaja();else if(view==="ventas")renderVentas();else if(view==="admin")renderAdmin();else if(view==="equipo")renderEquipo();else if(view==="inv")renderInv();badge()}
 function badge(){const b=$("#badge");if(!b)return;const n=calls.length+orders.filter(o=>o.est===0&&(area==="all"||o.neg===area)).length;b.innerHTML=n?`<span class="cnt" style="margin-left:6px">${n}</span>`:""}
 
 /* ---- Avisos ---- */
@@ -275,6 +275,17 @@ $("#btnExpV").onclick=async()=>{if(!needX())return;let rs;try{rs=await fetchRang
   add("Recibos",[["Folio","Fecha","Hora","Mesa","Método","Ventas","Propina","Total"],...rs.map(r=>[r.folio,fecha(r.creado),hora(r.creado),mn(r.mesa),r.met,+r.sub,+r.prop,+r.total])],[7,14,8,6,14,10,10,10]);
   add("Detalle",[["Folio","Fecha","Negocio","Producto","Variante","Cantidad","Precio","Importe"],...rs.flatMap(r=>r.items.map(c=>[r.folio,fecha(r.creado),NM[c.neg],c.nom,c.vn||"",c.qty,+c.p,c.p*c.qty]))],[7,14,14,34,14,9,9,10]);
   add("Cortes",[["Corte","Desde","Hasta","Recibos","Efectivo","Tarjeta","Transferencia","Ventas","Propinas","Total","Efectivo esperado","Efectivo contado","Diferencia"],...cortes.map(c=>[c.n,fecha(c.desde)+" "+hora(c.desde),fecha(c.hasta)+" "+hora(c.hasta),c.recibos,+c.met.Efectivo,+c.met.Tarjeta,+c.met.Transferencia,+c.sub,+c.prop,+c.tot,+c.ef_esp,c.ef_cont==null?"":+c.ef_cont,c.dif==null?"":+c.dif])],[7,20,20,9,11,11,13,11,10,11,16,15,11]);
+  const dd=new Map(),hh=new Map(),pp=new Map();rs.forEach(r=>{const d=new Date(r.creado),k=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+    const a=dd.get(k)||{n:0,s:0,p:0,e:0,t:0,x:0};a.n++;a.s+=+r.sub;a.p+=+r.prop;if(r.met==="Efectivo")a.e+=+r.total;else if(r.met==="Tarjeta")a.t+=+r.total;else a.x+=+r.total;dd.set(k,a);
+    const h=d.getHours(),b=hh.get(h)||{n:0,s:0};b.n++;b.s+=+r.sub;hh.set(h,b);
+    const u=r.cobro_por||"",c=pp.get(u)||{n:0,p:0};c.n++;c.p+=+r.prop;pp.set(u,c)});
+  add("Por día",[["Fecha","Recibos","Ventas","Propinas","Efectivo","Tarjeta","Transferencia","Ticket promedio"],...[...dd.entries()].sort().map(([k,a])=>[k,a.n,a.s,a.p,a.e,a.t,a.x,Math.round(a.s/a.n)])],[12,9,11,10,11,11,13,15]);
+  add("Por hora",[["Hora","Recibos","Ventas"],...[...hh.entries()].sort((a,b)=>a[0]-b[0]).map(([h,b])=>[`${String(h).padStart(2,"0")}:00`,b.n,b.s])],[8,9,11]);
+  let names={};try{const pf=await sb.from("perfiles").select("id,nombre,email");(pf.data||[]).forEach(p=>names[p.id]=p.nombre||p.email)}catch(e){}
+  add("Propinas por quien cobró",[["Cobró","Recibos","Propinas"],...[...pp.entries()].map(([u,c])=>[names[u]||"—",c.n,c.p])],[24,9,10]);
+  try{const[a0,b0]=rangeOf(vr);let pq=sb.from("pedidos").select("*").gte("creado",new Date(a0).toISOString()).order("creado");if(b0)pq=pq.lt("creado",new Date(b0).toISOString());const {data:ps}=await pq.limit(10000);
+    const mins=(x,y)=>x&&y?Math.round((ts(y)-ts(x))/6000)/10:"";
+    add("Tiempos de servicio",[["Fecha","Hora","Lugar","Área","Productos","Espera para empezar (min)","Preparación (min)","Total hasta listo (min)","Hasta entregado (min)","Folio"],...(ps||[]).map(o=>[fecha(o.creado),hora(o.creado),mn(o.mesa),o.neg==="grano"?"Cocina":"Barra",o.items.map(c=>c.qty+"× "+c.nom).join(", "),mins(o.creado,o.preparando),mins(o.preparando,o.listo),mins(o.creado,o.listo),mins(o.creado,o.entregado),o.folio||""])],[12,7,10,8,44,14,12,14,14,7])}catch(e){}
   saveXlsx(wb,`Ventas 40-40 ${lab} ${stamp()}.xlsx`)};
 
 /* ---- Menú (admin) ---- */
@@ -310,8 +321,13 @@ function openEdit(id){const isNew=!id;const src=isNew?{id:"",neg:aNeg,cat:catsOf
   <label class="fld"><span>Precio (vacío = Por definir)</span><input id="ePre" inputmode="decimal" value="${it.precio??""}" placeholder="Ej.: 95"></label>
   <label class="fld"><span>Variantes con su precio, una por línea (opcional)</span><textarea id="eVar" placeholder="Huevo = 79&#10;Longaniza = 89&#10;Bistec = 99">${esc(varToText(it.var))}</textarea></label>
   <label class="opt"><span>Disponible</span><input type="checkbox" id="eDisp" ${it.disp?"checked":""}></label>
+  <div class="recbox"><p style="font-weight:600;margin:14px 0 2px">Insumos que descuenta del inventario</p><p class="muted" style="font-size:13px;margin:0 0 6px">Cuánto se usa por cada uno vendido. "Siempre" aplica a todas las opciones.</p><div id="recRows"><p class="muted" style="font-size:13px">Cargando…</p></div><button class="link" id="recAdd" type="button">+ Agregar insumo</button></div>
   <div class="foot">${isNew?"":`<button class="btn ghost" id="eDel" style="color:var(--warn)">Eliminar</button>`}<button class="btn gold" id="eSave">Guardar</button></div>`);
   $("#eNeg").value=it.neg;
+  let rec=[];const recUI=()=>recRowsUI(rec,parseVar($("#eVar").value));
+  (async()=>{await loadInsumos();if(!isNew){const {data}=await sb.from("recetas").select("*").eq("producto_id",it.id);rec=(data||[]).map(r=>({v:r.variante,i:r.insumo_id,c:+r.cantidad}))}recUI()})();
+  $("#recAdd").onclick=()=>{recRead(rec);rec.push({v:"",i:null,c:1});recUI()};
+  $("#eVar").addEventListener("change",()=>{recRead(rec);recUI()});
   $("#eFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{blob=await shrink(f);$("#eImg").innerHTML=`<img class="thumb" src="${URL.createObjectURL(blob)}" alt="">`;$("#eDelImg").disabled=false}catch(err){toast("No pude leer esa imagen")}};
   $("#eDelImg").onclick=()=>{it.img="";blob=null;$("#eImg").innerHTML=thumb(it);$("#eDelImg").disabled=true};
   if(!isNew)$("#eDel").onclick=async()=>{const b=$("#eDel");if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Toca otra vez para eliminar";return}
@@ -326,6 +342,8 @@ function openEdit(id){const isNew=!id;const src=isNew?{id:"",neg:aNeg,cat:catsOf
     const row={id:it.id,neg:it.neg,cat:it.cat,nom:it.nom,descr:it.desc,precio:it.precio,variantes:it.var,disp:it.disp,img:it.img||"",actualizado:new Date().toISOString()};
     if(isNew)row.orden=menu.items.length;
     const {error}=await sb.from("productos").upsert(row);if(error){b.disabled=false;b.textContent="Guardar";toast(errMsg(error));return}
+    recRead(rec);const recOk=rec.filter(r=>r.i&&r.c>0);const seen=new Set();const recRows=recOk.filter(r=>{const k=r.v+"|"+r.i;if(seen.has(k))return false;seen.add(k);return true}).map(r=>({producto_id:it.id,variante:r.v,insumo_id:r.i,cantidad:r.c}));
+    const d=await sb.from("recetas").delete().eq("producto_id",it.id);if(d.error)toast("Receta: "+errMsg(d.error));else if(recRows.length){const ri=await sb.from("recetas").insert(recRows);if(ri.error)toast("Receta: "+errMsg(ri.error))}
     await loadMenu();close();aNeg=it.neg;$$("#aNeg button").forEach(x=>x.classList.toggle("on",x.dataset.n===aNeg));renderAdmin();toast("Guardado")};
 }
 $("#btnNew").onclick=()=>openEdit(null);
@@ -362,6 +380,135 @@ $("#btnExp").onclick=()=>{if(!needX())return;
   const cs=XLSX.utils.aoa_to_sheet([["Negocio","Categoría","Nota"]].concat(menu.cats.map(c=>[NM[c.neg],c.cat,c.nota])));cs["!cols"]=[{wch:14},{wch:28},{wch:80}];XLSX.utils.book_append_sheet(wb,cs,"Categorías");
   saveXlsx(wb,`Menu 40-40 ${stamp()}.xlsx`)};
 
+/* ---- Inventario ---- */
+let insumos=[],recetasAll=[],ivq="",ivf="all";
+async function loadInsumos(){const {data,error}=await sb.from("insumos").select("*").order("categoria").order("nombre");if(!error)insumos=(data||[]).map(x=>({...x,stock:+x.stock,minimo:+x.minimo,costo:+x.costo}));return insumos}
+const insById=id=>insumos.find(x=>x.id===id);
+const num=(n,d=3)=>Number(n||0).toLocaleString("es-MX",{maximumFractionDigits:d});
+const bajo=x=>x.activo&&x.stock<=x.minimo;
+function recRowsUI(rec,vars){const box=$("#recRows");if(!box)return;
+  const vopts=[{n:""}].concat(vars||[]);
+  box.innerHTML=(rec.length?rec.map((r,k)=>{const ins=insById(r.i);return `<div class="rrow" data-k="${k}">
+    <select class="rv" aria-label="Opción">${vopts.map(v=>`<option value="${esc(v.n)}" ${v.n===r.v?"selected":""}>${v.n?esc(v.n):"Siempre"}</option>`).join("")}</select>
+    <input class="ri" list="insL" placeholder="Insumo" value="${esc(ins?ins.nombre:"")}" aria-label="Insumo">
+    <input class="rc" inputmode="decimal" value="${r.c??""}" aria-label="Cantidad"><span class="ru muted">${esc(ins?ins.unidad:"")}</span>
+    <button class="rx" type="button" aria-label="Quitar">×</button></div>`}).join(""):`<p class="muted" style="font-size:13px">Sin insumos. Este producto no descuenta inventario.</p>`)+
+    `<datalist id="insL">${insumos.map(x=>`<option value="${esc(x.nombre)}">`).join("")}</datalist>`;
+  box.querySelectorAll(".rx").forEach(b=>b.onclick=()=>{recRead(rec);rec.splice(+b.closest(".rrow").dataset.k,1);recRowsUI(rec,parseVar($("#eVar").value))});
+  box.querySelectorAll(".ri").forEach(inp=>inp.onchange=()=>{const x=insumos.find(i=>i.nombre===inp.value.trim());inp.closest(".rrow").querySelector(".ru").textContent=x?x.unidad:"";if(inp.value.trim()&&!x)toast("Ese insumo no existe. Créalo en Inventario.")});
+}
+function recRead(rec){const rows=$$("#recRows .rrow");if(!rows.length)return;rows.forEach(el=>{const r=rec[+el.dataset.k];if(!r)return;const x=insumos.find(i=>i.nombre===el.querySelector(".ri").value.trim());r.i=x?x.id:null;r.v=el.querySelector(".rv").value;r.c=parseFloat(el.querySelector(".rc").value.replace(",","."))||0})}
+
+$$("#ivF button").forEach(b=>b.onclick=()=>{ivf=b.dataset.f;$$("#ivF button").forEach(x=>x.classList.toggle("on",x===b));renderInv()});
+$("#ivq").oninput=e=>{ivq=e.target.value.trim().toLowerCase();renderInv()};
+async function renderInv(){
+  await loadInsumos();
+  const act=insumos.filter(x=>x.activo),low=act.filter(bajo),val=act.reduce((s,x)=>s+Math.max(x.stock,0)*x.costo,0);
+  $("#ivStats").innerHTML=`<span><b>${act.length}</b> insumos</span><span><b style="color:${low.length?"var(--warn)":"inherit"}">${low.length}</b> en stock bajo</span><span>Valor del inventario <b class="price">${fmt(val)}</b></span>`;
+  let list=insumos.filter(x=>(ivf==="all"&&x.activo)||(ivf==="bajo"&&bajo(x))||(ivf==="inact"&&!x.activo)).filter(x=>!ivq||(x.nombre+" "+x.categoria).toLowerCase().includes(ivq));
+  const cats=[...new Set(list.map(x=>x.categoria))];
+  $("#ivList").innerHTML=list.length?cats.map(c=>`<div class="acat"><h2>${esc(c)}</h2></div>`+list.filter(x=>x.categoria===c).map(x=>{const pct=x.minimo>0?Math.min(100,x.stock/(x.minimo*3)*100):100;
+    return `<div class="irow${bajo(x)?" low":""}" data-ins="${x.id}"><div><b>${esc(x.nombre)}</b><small>${bajo(x)?"Stock bajo · ":""}mínimo ${num(x.minimo)} ${esc(x.unidad)}${x.costo?` · ${fmt(x.costo)}/${esc(x.unidad)}`:""}</small><div class="t"><i style="width:${Math.max(pct,2)}%"></i></div></div>
+    <span class="istock">${num(x.stock)} <small>${esc(x.unidad)}</small></span></div>`}).join("")).join(""):`<div class="empty">${ivf==="bajo"?"Ningún insumo en stock bajo.":"No hay insumos"+(ivq?" que coincidan":"")+"."}</div>`;
+  $$("#ivList [data-ins]").forEach(b=>b.onclick=()=>openInsumo(+b.dataset.ins));
+  renderMovs();
+}
+async function renderMovs(){const {data}=await sb.from("movimientos").select("*").order("id",{ascending:false}).limit(40);const ms=data||[];
+  const TN={entrada:"Entrada",merma:"Merma",ajuste:"Conteo",venta:"Venta"};
+  $("#ivMovs").innerHTML=ms.length?`<div class="scroll"><table class="stack"><thead><tr><th>Fecha</th><th>Insumo</th><th>Tipo</th><th class="n">Cantidad</th><th class="n">Queda</th><th>Nota</th></tr></thead><tbody>${ms.map(m=>{const x=insById(m.insumo_id);return `<tr><td>${fecha(m.creado)} ${hora(m.creado)}</td><td>${esc(x?x.nombre:"—")}</td><td>${TN[m.tipo]}</td><td class="n" style="color:${+m.cantidad<0?"var(--warn)":"var(--ok)"}">${+m.cantidad>0?"+":""}${num(m.cantidad)}</td><td class="n">${num(m.stock_final)}</td><td>${esc(m.nota||(m.folio?"Folio "+m.folio:""))}</td></tr>`}).join("")}</tbody></table></div>`:`<div class="empty">Aún no hay movimientos. Registra tus compras con "Entrada".</div>`}
+async function openInsumo(id){const isNew=!id;const x=isNew?{nombre:"",categoria:"General",unidad:"pza",stock:0,minimo:0,costo:0,activo:true}:insById(id);
+  let usos=[];if(!isNew){const {data}=await sb.from("recetas").select("producto_id,variante,cantidad").eq("insumo_id",id);usos=data||[]}
+  const cats=[...new Set(insumos.map(i=>i.categoria))];
+  sheet(`<button class="x" data-close>×</button><h2>${isNew?"Nuevo insumo":esc(x.nombre)}</h2>
+  ${isNew?"":`<div class="tot" style="font-size:18px"><span>En existencia</span><span>${num(x.stock)} ${esc(x.unidad)}</span></div>
+  <div class="chips" style="margin-bottom:8px"><button data-mv="entrada">+ Entrada (compra)</button><button data-mv="merma">− Merma</button><button data-mv="ajuste">Conteo físico</button></div>`}
+  <label class="fld"><span>Nombre</span><input id="iNom" value="${esc(x.nombre)}" maxlength="80"></label>
+  <div class="two"><label class="fld"><span>Categoría</span><input id="iCat" list="iCatL" value="${esc(x.categoria)}"><datalist id="iCatL">${cats.map(c=>`<option value="${esc(c)}">`).join("")}</datalist></label>
+  <label class="fld"><span>Unidad</span><input id="iUni" list="iUniL" value="${esc(x.unidad)}"><datalist id="iUniL"><option value="pza"><option value="kg"><option value="L"><option value="manojo"><option value="caja"></datalist></label></div>
+  <div class="two"><label class="fld"><span>Mínimo (avisa al llegar aquí)</span><input id="iMin" inputmode="decimal" value="${x.minimo}"></label>
+  <label class="fld"><span>Costo por unidad</span><input id="iCos" inputmode="decimal" value="${x.costo}"></label></div>
+  ${isNew?`<label class="fld"><span>Stock actual</span><input id="iSto" inputmode="decimal" value="0"></label>`:""}
+  <label class="opt"><span>Activo</span><input type="checkbox" id="iAct" ${x.activo?"checked":""}></label>
+  ${usos.length?`<p style="font-weight:600;margin:14px 0 4px">Se descuenta al vender</p>`+usos.map(u=>{const p=menu.items.find(i=>i.id===u.producto_id);return `<div class="cl"><div><b>${esc(p?p.nom:u.producto_id)}</b><small>${esc(u.variante||"Siempre")}</small></div><span></span><span>${num(u.cantidad,4)} ${esc(x.unidad)}</span></div>`}).join(""):isNew?"":`<p class="muted" style="font-size:13px">Ningún producto lo descuenta todavía. Agrégalo en Menú → producto → "Insumos que descuenta".</p>`}
+  <div class="foot">${isNew?"":`<button class="btn ghost" id="iDel" style="color:var(--warn)">Eliminar</button>`}<button class="btn gold" id="iSave">Guardar</button></div>`);
+  $$("[data-mv]").forEach(b=>b.onclick=()=>openMov(x,b.dataset.mv));
+  if(!isNew)$("#iDel").onclick=async()=>{const b=$("#iDel");if(!b.dataset.sure){b.dataset.sure=1;b.textContent=usos.length?"Se quitará de "+usos.length+" receta(s). ¿Seguro?":"Toca otra vez para eliminar";return}
+    const {error}=await sb.from("insumos").delete().eq("id",x.id);if(error){toast(errMsg(error));return}close();renderInv();toast("Insumo eliminado")};
+  $("#iSave").onclick=async()=>{const nom=$("#iNom").value.trim();if(!nom){toast("Ponle nombre");return}const n=v=>parseFloat(String(v).replace(",","."))||0;
+    const row={nombre:nom,categoria:$("#iCat").value.trim()||"General",unidad:$("#iUni").value.trim()||"pza",minimo:n($("#iMin").value),costo:n($("#iCos").value),activo:$("#iAct").checked,actualizado:new Date().toISOString()};
+    let r;if(isNew){row.stock=n($("#iSto").value);r=await sb.from("insumos").insert(row)}else r=await sb.from("insumos").update(row).eq("id",x.id);
+    if(r.error){toast(r.error.message.includes("duplicate")?"Ya existe un insumo con ese nombre":errMsg(r.error));return}close();renderInv();toast("Guardado")};
+}
+function openMov(x,tipo){const T={entrada:["Entrada de "+x.nombre,"Cantidad que llegó","Registrar entrada"],merma:["Merma de "+x.nombre,"Cantidad que se perdió","Registrar merma"],ajuste:["Conteo físico de "+x.nombre,"Cantidad que contaste","Ajustar stock"]}[tipo];
+  sheet(`<button class="x" data-close>×</button><h2>${esc(T[0])}</h2><p class="muted">Hoy hay ${num(x.stock)} ${esc(x.unidad)} según la app.</p>
+  <label class="fld"><span>${T[1]} (${esc(x.unidad)})</span><input id="mvC" inputmode="decimal" autofocus></label>
+  ${tipo==="entrada"?`<label class="fld"><span>Costo total de la compra (opcional)</span><input id="mvP" inputmode="decimal" placeholder="Ej.: 450"></label>`:""}
+  <label class="fld"><span>Nota (opcional)</span><input id="mvN" maxlength="200" placeholder="${tipo==="entrada"?"Proveedor, factura…":tipo==="merma"?"Se echó a perder, se cayó…":"Conteo de cierre"}"></label>
+  <p class="muted" id="mvPrev" style="margin:0"></p>
+  <div class="foot"><button class="btn ghost" data-close>Cancelar</button><button class="btn gold" id="mvOk">${T[2]}</button></div>`);
+  const n=v=>parseFloat(String(v||"").replace(",","."));
+  $("#mvC").oninput=()=>{const c=n($("#mvC").value);$("#mvPrev").textContent=isNaN(c)?"":`Quedará en ${num(tipo==="entrada"?x.stock+c:tipo==="merma"?x.stock-c:c)} ${x.unidad}`};
+  $("#mvOk").onclick=async()=>{const c=n($("#mvC").value);if(isNaN(c)||c<0){toast("Escribe una cantidad");return}const b=$("#mvOk");b.disabled=true;
+    const {error}=await sb.rpc("mover_inventario",{p_insumo:x.id,p_tipo:tipo,p_cantidad:c,p_costo:tipo==="entrada"&&!isNaN(n($("#mvP").value))?n($("#mvP").value):null,p_nota:$("#mvN").value.trim()});
+    if(error){b.disabled=false;toast(errMsg(error));return}close();await renderInv();toast("Listo")}}
+$("#btnNewIns").onclick=()=>openInsumo(null);
+$("#btnImpI").onclick=()=>{if(needX())$("#fileI").click()};
+$("#fileI").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});const norm=s=>String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim();
+    const get=(r,...ks)=>{for(const k of ks){const key=Object.keys(r).find(x=>norm(x)===norm(k));if(key)return r[key]}return ""};const n=v=>parseFloat(String(v).replace(",","."));
+    const si=wb.SheetNames.find(s=>/insumo/i.test(s))||wb.SheetNames[0],sr=wb.SheetNames.find(s=>/receta/i.test(s));
+    const ins=XLSX.utils.sheet_to_json(wb.Sheets[si],{defval:""}).map(r=>({nombre:String(get(r,"Insumo","Nombre")).trim(),categoria:String(get(r,"Categoría","Categoria")).trim()||"General",unidad:String(get(r,"Unidad")).trim()||"pza",stock:n(get(r,"Stock actual","Stock")),minimo:n(get(r,"Mínimo","Minimo"))||0,costo:n(get(r,"Costo por unidad","Costo"))||0})).filter(x=>x.nombre);
+    const recs=sr?XLSX.utils.sheet_to_json(wb.Sheets[sr],{defval:""}).map(r=>({p:String(get(r,"ID producto","ID")).trim(),v:String(get(r,"Variante")).trim(),i:String(get(r,"Insumo")).trim(),c:n(get(r,"Cantidad"))})).filter(r=>r.p&&r.i&&r.c>0):[];
+    if(!ins.length){toast("No encontré insumos. Revisa la columna Insumo.");return}
+    const nuevos=ins.filter(x=>!insumos.some(i=>i.nombre===x.nombre)).length,conStock=ins.filter(x=>!isNaN(x.stock)).length;
+    sheet(`<button class="x" data-close>×</button><h2>Importar inventario</h2><p><b>${ins.length}</b> insumos (${nuevos} nuevos) y <b>${recs.length}</b> líneas de recetas.</p>
+    <p class="muted">Los insumos que ya existen se actualizan por nombre. ${conStock?"La columna Stock actual reemplaza el stock y queda registrada como conteo.":""} ${recs.length?"Las recetas de los productos incluidos se reemplazan.":""}</p>
+    <div class="foot"><button class="btn ghost" data-close>Cancelar</button><button class="btn gold" id="okII">Importar</button></div>`,()=>{
+      $("#okII").onclick=async()=>{const b=$("#okII");b.disabled=true;b.textContent="Importando…";
+        const up=await sb.from("insumos").upsert(ins.map(({stock,...x})=>({...x,actualizado:new Date().toISOString()})),{onConflict:"nombre"});if(up.error){toast(errMsg(up.error));b.disabled=false;return}
+        await loadInsumos();
+        for(const x of ins){if(isNaN(x.stock))continue;const cur=insumos.find(i=>i.nombre===x.nombre);if(cur&&cur.stock!==x.stock)await sb.rpc("mover_inventario",{p_insumo:cur.id,p_tipo:"ajuste",p_cantidad:Math.max(x.stock,0),p_costo:null,p_nota:"Importado de Excel"})}
+        if(recs.length){const ids=[...new Set(recs.map(r=>r.p))].filter(p=>menu.items.some(i=>i.id===p));await sb.from("recetas").delete().in("producto_id",ids);
+          const seen=new Set();const rows=recs.filter(r=>ids.includes(r.p)).map(r=>({producto_id:r.p,variante:r.v,insumo_id:(insumos.find(i=>i.nombre===r.i)||{}).id,cantidad:r.c})).filter(r=>r.insumo_id&&!seen.has(r.producto_id+r.variante+r.insumo_id)&&seen.add(r.producto_id+r.variante+r.insumo_id));
+          const ri=await sb.from("recetas").insert(rows);if(ri.error)toast("Recetas: "+errMsg(ri.error))}
+        close();renderInv();toast("Inventario importado")}});
+  }catch(err){toast("No pude leer el archivo. ¿Es un Excel (.xlsx)?")}};
+$("#btnExpI").onclick=async()=>{if(!needX())return;await loadInsumos();
+  const [r,m]=await Promise.all([sb.from("recetas").select("*"),sb.from("movimientos").select("*").gte("creado",new Date(Date.now()-90*864e5).toISOString()).order("id").limit(20000)]);
+  const wb=XLSX.utils.book_new();const add=(n,rows,w)=>{const ws=XLSX.utils.aoa_to_sheet(rows);if(w)ws["!cols"]=w.map(x=>({wch:x}));XLSX.utils.book_append_sheet(wb,ws,n)};
+  add("Insumos",[["Insumo","Categoría","Unidad","Stock actual","Mínimo","Costo por unidad","Valor en stock","Estado"],...insumos.map(x=>[x.nombre,x.categoria,x.unidad,x.stock,x.minimo,x.costo,Math.round(Math.max(x.stock,0)*x.costo*100)/100,!x.activo?"Inactivo":bajo(x)?"Stock bajo":"OK"])],[42,14,8,12,10,15,14,11]);
+  const TN={entrada:"Entrada",merma:"Merma",ajuste:"Conteo físico",venta:"Venta"};
+  add("Recetas",[["ID producto","Producto","Variante","Insumo","Cantidad","Unidad","Costo"],...(r.data||[]).map(x=>{const p=menu.items.find(i=>i.id===x.producto_id),i=insById(x.insumo_id);return [x.producto_id,p?p.nom:"",x.variante,i?i.nombre:"",+x.cantidad,i?i.unidad:"",i?Math.round(i.costo*x.cantidad*100)/100:""]})],[11,40,14,42,10,8,10]);
+  add("Costo por producto",[["ID","Producto","Variante","Precio","Costo de insumos","Margen","Margen %"],...menu.items.flatMap(p=>{const rs=(r.data||[]).filter(x=>x.producto_id===p.id);const opts=p.var.length?p.var:[{n:"",p:p.precio}];
+    return opts.map(o=>{const c=rs.filter(x=>x.variante===""||x.variante===o.n).reduce((s,x)=>{const i=insById(x.insumo_id);return s+(i?i.costo*x.cantidad:0)},0);const pr=o.p==null?"":+o.p;return [p.id,p.nom,o.n,pr,Math.round(c*100)/100,pr===""?"":Math.round((pr-c)*100)/100,pr?Math.round((pr-c)/pr*1000)/10:""]})})],[8,40,14,9,15,10,10]);
+  add("Movimientos (90 días)",[["Fecha","Hora","Insumo","Tipo","Cantidad","Stock después","Costo","Nota","Folio"],...(m.data||[]).map(x=>{const i=insById(x.insumo_id);return [fecha(x.creado),hora(x.creado),i?i.nombre:"",TN[x.tipo],+x.cantidad,+x.stock_final,x.costo==null?"":+x.costo,x.nota,x.folio||""]})],[14,8,42,13,10,13,9,30,8]);
+  saveXlsx(wb,`Inventario 40-40 ${stamp()}.xlsx`)};
+
+/* ---- Venta rápida (mostrador) ---- */
+function openVentaRapida(){let items=[],met="Efectivo",pct=0,qq="";
+  const draw=()=>{const sub=items.reduce((s,c)=>s+c.p*c.qty,0),prop=Math.round(sub*pct/100);
+    const res=qq?menu.items.filter(i=>canOrder(i)&&(i.nom+" "+i.cat).toLowerCase().includes(qq)).slice(0,8):[];
+    $("#vrRes").innerHTML=res.map(i=>{const vs=(i.var||[]).filter(v=>v.p!=null);return vs.length?vs.map(v=>`<button class="vrp" data-id="${esc(i.id)}" data-vn="${esc(v.n)}"><span>${esc(i.nom)} · ${esc(v.n)}</span><b class="price">${fmt(v.p)}</b></button>`).join(""):`<button class="vrp" data-id="${esc(i.id)}" data-vn=""><span>${esc(i.nom)}</span><b class="price">${fmt(i.precio)}</b></button>`}).join("")||(qq?`<p class="muted" style="font-size:13px">Sin resultados.</p>`:"");
+    $("#vrItems").innerHTML=items.length?items.map((c,k)=>`<div class="cl"><div><b>${esc(c.nom)}</b><small>${esc([c.vn,NM[c.neg]].filter(Boolean).join(" · "))}</small></div><div class="qty"><button data-m="${k}">−</button><b>${c.qty}</b><button data-p="${k}">+</button></div><span class="price">${fmt(c.p*c.qty)}</span></div>`).join(""):`<p class="muted" style="font-size:13px">Busca y toca productos para agregarlos.</p>`;
+    $("#vrTot").textContent=fmt(sub+prop);$("#vrOk").disabled=!items.length;$("#vrOk").textContent=`Cobrar ${fmt(sub+prop)} · ${met}`;
+    $$("#vrRes .vrp").forEach(b=>b.onclick=()=>{const i=menu.items.find(x=>x.id===b.dataset.id),vn=b.dataset.vn,p=vn?i.var.find(v=>v.n===vn).p:i.precio;const ex=items.find(c=>c.id===i.id&&c.vn===vn);if(ex)ex.qty++;else items.push({id:i.id,nom:i.nom,neg:i.neg,vn,p:+p,qty:1});draw()});
+    $$("#vrItems [data-m]").forEach(b=>b.onclick=()=>{const c=items[+b.dataset.m];c.qty--;if(c.qty<1)items.splice(+b.dataset.m,1);draw()});
+    $$("#vrItems [data-p]").forEach(b=>b.onclick=()=>{items[+b.dataset.p].qty++;draw()})};
+  sheet(`<button class="x" data-close>×</button><h2>Venta rápida</h2><p class="muted" style="margin-top:0">Para quien compra en mostrador o barra. Se cobra al momento y lo que lleve preparación llega a cocina o barra.</p>
+  <label class="search" style="margin:0"><span class="muted" aria-hidden="true">⌕</span><input id="vrQ" type="search" placeholder="Buscar producto (ej. electrolit, café)" autocomplete="off"></label>
+  <div id="vrRes" class="vrres"></div><div id="vrItems" style="margin-top:8px"></div>
+  <p style="font-weight:600;margin:12px 0 6px">Método de pago</p><div class="chips" id="vrMet">${MET.map(x=>`<button data-m="${x}" class="${x===met?"on":""}">${x}</button>`).join("")}</div>
+  <p style="font-weight:600;margin:12px 0 6px">Propina</p><div class="chips" id="vrPct">${[0,10,15].map(p=>`<button data-p="${p}" class="${p===0?"on":""}">${p?p+"%":"Sin propina"}</button>`).join("")}</div>
+  <div class="tot"><span>Total</span><span class="price" id="vrTot">$0</span></div><div class="foot"><button class="btn gold" id="vrOk" disabled>Cobrar</button></div>`);
+  $("#vrQ").oninput=e=>{qq=e.target.value.trim().toLowerCase();draw()};
+  $$("#vrMet button").forEach(b=>b.onclick=()=>{met=b.dataset.m;$$("#vrMet button").forEach(x=>x.classList.toggle("on",x===b));draw()});
+  $$("#vrPct button").forEach(b=>b.onclick=()=>{pct=+b.dataset.p;$$("#vrPct button").forEach(x=>x.classList.toggle("on",x===b));draw()});
+  $("#vrOk").onclick=async()=>{const b=$("#vrOk");b.disabled=true;const sub=items.reduce((s,c)=>s+c.p*c.qty,0);
+    const {data:folio,error}=await sb.rpc("venta_rapida",{p_items:items.map(c=>({id:c.id,vn:c.vn,qty:c.qty})),p_met:met,p_prop:Math.round(sub*pct/100)});
+    if(error){b.disabled=false;toast(errMsg(error));return}await loadCaja();await loadServicio();render();const r=recibos.find(x=>x.folio===folio);if(r)showTicket(r);else{close();toast("Cobrado · folio "+folio)}};
+  draw();setTimeout(()=>$("#vrQ").focus(),50)}
+$("#btnVR").onclick=openVentaRapida;
+
 /* ---- Equipo y mesas ---- */
 async function renderEquipo(){
   const [p,m]=await Promise.all([sb.from("perfiles").select("*").order("creado"),sb.from("mesas").select("*").order("num")]);
@@ -373,7 +520,7 @@ async function renderEquipo(){
   $$("[data-rol]").forEach(s=>s.onchange=async()=>{const {error}=await sb.from("perfiles").update({rol:s.value}).eq("id",s.dataset.rol);toast(error?errMsg(error):"Rol actualizado");renderEquipo()});
   $$("[data-act]").forEach(b=>b.onclick=async()=>{const u=perfiles.find(x=>x.id===b.dataset.act);const {error}=await sb.from("perfiles").update({activo:!u.activo}).eq("id",u.id);toast(error?errMsg(error):(u.activo?"Cuenta desactivada":"Cuenta activada"));renderEquipo()});
   const base=location.origin+location.pathname;
-  $("#qrBox").innerHTML=mesas.map(x=>`<div class="qr${x.activa?"":" off"}">${qrSvg(base+"?m="+x.token)}<b>${esc(x.nombre||mn(x.num))}</b><small>Escanea para ver la carta y pedir</small>
+  $("#qrBox").innerHTML=mesas.filter(x=>x.num>0).map(x=>`<div class="qr${x.activa?"":" off"}">${qrSvg(base+"?m="+x.token)}<b>${esc(x.nombre||mn(x.num))}</b><small>Escanea para ver la carta y pedir</small>
     <div class="acts noprint" style="justify-content:center"><a class="link" href="${esc(base+"?m="+x.token+"&v=1")}" style="font-size:12px">Abrir</a><button class="link" style="font-size:12px" data-mren="${x.num}">Renombrar</button><button class="link" style="font-size:12px" data-mact="${x.num}">${x.activa?"Desactivar":"Activar"}</button><button class="link" style="font-size:12px" data-mtok="${x.num}">Nuevo QR</button></div></div>`).join("");
   $$("[data-mact]").forEach(b=>b.onclick=async()=>{const x=mesas.find(m=>m.num===+b.dataset.mact);await sb.from("mesas").update({activa:!x.activa}).eq("num",x.num);renderEquipo()});
   $$("[data-mren]").forEach(b=>b.onclick=()=>{const x=mesas.find(m=>m.num===+b.dataset.mren);sheet(`<button class="x" data-close>×</button><h2>Renombrar</h2><label class="fld"><span>Nombre que verá el cliente</span><input id="mnom" value="${esc(x.nombre||mn(x.num))}" maxlength="30"></label><div class="foot"><button class="btn gold" id="okRen">Guardar</button></div>`);
