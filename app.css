@@ -225,3 +225,5 @@ body:has(.pvbar) .cats{top:56px}
 .vrres{display:grid;gap:6px;margin-top:8px}
 .vrp{display:flex;justify-content:space-between;gap:10px;align-items:center;text-align:left;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg)}
 .vrp:hover{border-color:var(--gold)}.vrp b{color:var(--gold)}
+
+.cl.canc{opacity:.5}.cl.canc b{text-decoration:line-through}
